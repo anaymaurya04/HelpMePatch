@@ -1,0 +1,52 @@
+version: 3.0
+predicates:
+  is_prod: env == prod
+  is_non_prod: env != prod
+  deploy_frozen: service_state.deploy_frozen
+  scale_over_limit: params.replicas > 6
+rules:
+  - id: allow-reads
+    risk: READ
+    effect: ALLOW
+
+  - id: freeze-block
+    actions: [deploy, scale, set_flag]
+    when: [is_prod, deploy_frozen]
+    effects: { engineer: DENY, release_lead: NEEDS_APPROVAL(admin), admin: ALLOW }
+    deny_reason: This service is frozen in prod; deploys and scaling are blocked.
+    suggested_alternative: Rollback is not frozen. Otherwise ask a release_lead to request admin approval.
+
+  - id: rollback
+    actions: [rollback]
+    effect: ALLOW
+
+  - id: freeze-toggle
+    actions: [freeze_deploys]
+    effects: { engineer: NEEDS_APPROVAL(release_lead), release_lead: ALLOW, admin: ALLOW }
+
+  - id: prod-deploy
+    actions: [deploy]
+    when: [is_prod]
+    effects: { engineer: NEEDS_APPROVAL(release_lead), release_lead: ALLOW, admin: ALLOW }
+
+  - id: non-prod-deploy
+    actions: [deploy]
+    when: [is_non_prod]
+    effect: ALLOW
+
+  - id: scale-over-limit
+    actions: [scale]
+    when: [scale_over_limit]
+    effects: { engineer: NEEDS_APPROVAL(release_lead), release_lead: ALLOW, admin: ALLOW }
+
+  - id: scale
+    actions: [scale]
+    effect: ALLOW
+
+  - id: page-oncall
+    actions: [page_oncall]
+    effects: { engineer: NEEDS_APPROVAL(release_lead), release_lead: ALLOW, admin: ALLOW }
+
+  - id: status-update
+    actions: [post_status_update]
+    effect: ALLOW

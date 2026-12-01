@@ -1,0 +1,13 @@
+target/
+.superpowers/
+.env
+.env.*
+!.env.example
+.idea/
+*.iml
+.vscode/
+node_modules/
+frontend/dist/
+src/main/resources/static/assets/
+.DS_Store
+Thumbs.db

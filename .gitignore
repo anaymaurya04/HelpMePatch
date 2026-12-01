@@ -8,6 +8,6 @@ target/
 .vscode/
 node_modules/
 frontend/dist/
-src/main/resources/static/assets/
+*.log
 .DS_Store
 Thumbs.db

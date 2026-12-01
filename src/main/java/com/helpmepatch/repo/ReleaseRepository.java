@@ -38,4 +38,12 @@ public class ReleaseRepository {
             Integer.class);
         return count != null && count > 0;
     }
+
+    public java.util.List<Release> findByService(String service) {
+        return jdbc.query("""
+                select service_name, version, healthy, changelog
+                from releases where service_name = :service order by version
+                """,
+                new MapSqlParameterSource("service", service), ROW);
+    }
 }

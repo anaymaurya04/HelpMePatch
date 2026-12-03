@@ -2,7 +2,6 @@ target/
 .superpowers/
 .env
 .env.*
-!.env.example
 .idea/
 *.iml
 .vscode/

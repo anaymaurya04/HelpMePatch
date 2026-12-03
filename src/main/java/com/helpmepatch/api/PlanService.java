@@ -19,11 +19,9 @@ import com.helpmepatch.engine.DryRunService;
 import com.helpmepatch.engine.DryRunStep;
 import com.helpmepatch.planner.Plan;
 import com.helpmepatch.planner.PlanProposal;
-import com.helpmepatch.planner.PlanResolver;
 import com.helpmepatch.planner.PlanStep;
 import com.helpmepatch.planner.PlanValidator;
 import com.helpmepatch.planner.PlannerService;
-import com.helpmepatch.planner.ResolvedPlan;
 import com.helpmepatch.policy.PlanVerdict;
 import com.helpmepatch.policy.PlanVerdictAggregator;
 import com.helpmepatch.policy.PolicyDecision;
@@ -45,7 +43,6 @@ import java.util.UUID;
 @Service
 public class PlanService {
     private final PlannerService planner;
-    private final PlanResolver resolver;
     private final PlanValidator validator;
     private final PolicyEngine policy;
     private final PlanVerdictAggregator verdictAggregator;
@@ -58,13 +55,12 @@ public class PlanService {
     private final Clock clock;
     private final ActionRegistry actions;
 
-    public PlanService(PlannerService planner, PlanResolver resolver, PlanValidator validator,
+    public PlanService(PlannerService planner, PlanValidator validator,
                        PolicyEngine policy, PlanVerdictAggregator verdictAggregator,
                        FleetService fleet, DryRunService dryRun, RunRepository runs,
                        RunStepRepository runSteps, AuditService audit,
                        ObjectMapper mapper, Clock clock, ActionRegistry actions) {
         this.planner = planner;
-        this.resolver = resolver;
         this.validator = validator;
         this.policy = policy;
         this.verdictAggregator = verdictAggregator;
@@ -90,11 +86,7 @@ public class PlanService {
                 proposal.clarificationQuestion(), ctx.actor());
         }
 
-        ResolvedPlan resolved = resolver.resolve(proposal.plan(), ctx.sessionId());
-        if (!resolved.errors().isEmpty()) {
-            throw new com.helpmepatch.planner.PlanInvalidException(resolved.errors());
-        }
-        Plan finalPlan = validator.validate(resolved.plan(), ctx.sessionId());
+        Plan finalPlan = validator.validate(proposal.plan(), ctx.sessionId());
 
         String runId = UUID.randomUUID().toString();
         String verdictJson = null;

@@ -36,6 +36,12 @@ public class SeedService {
         if (count != null && count > 0) {
             return;
         }
+        Boolean hasSessionHistory = jdbc.queryForObject(
+            "select exists (select 1 from audit_log where session_id = ?)",
+            Boolean.class, sessionId);
+        if (Boolean.TRUE.equals(hasSessionHistory)) {
+            return;
+        }
         insertServiceState(sessionId);
         insertDeploys(sessionId);
         insertLogs(sessionId);

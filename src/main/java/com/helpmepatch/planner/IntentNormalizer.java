@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 public final class IntentNormalizer {
     public static final String INVESTIGATE = "INVESTIGATE";
     public static final String INVESTIGATE_ROLLBACK = "INVESTIGATE_ROLLBACK";
+    public static final String INVESTIGATE_DEPLOY = "INVESTIGATE_DEPLOY";
     public static final String ROLLBACK = "ROLLBACK";
     public static final String DEPLOY = "DEPLOY";
     public static final String SCALE = "SCALE";
@@ -20,12 +21,14 @@ public final class IntentNormalizer {
     public static final String UNKNOWN = "UNKNOWN";
 
     private static final Pattern VERSION =
-        Pattern.compile("v\\d+\\.\\d+\\.\\d+(-[a-z0-9]+)?");
+        Pattern.compile("v?\\d+\\.\\d+\\.\\d+(-[a-z0-9]+)?");
     private static final Pattern NUMBER = Pattern.compile("\\b(\\d{1,2})\\b");
+    private static final Pattern ROLL_PRONOUN_BACK =
+        Pattern.compile("\\broll\\s+(?:it|that|this)\\s+back\\b");
 
     public record NormalizedIntent(
-        String service, String env, String targetVersion, Integer replicas,
-        String severity, String message, String kind) {
+        String service, String env, String sourceEnv, boolean targetEnvExplicit,
+        String targetVersion, Integer replicas, String severity, String message, String kind) {
     }
 
     private IntentNormalizer() {
@@ -50,9 +53,14 @@ public final class IntentNormalizer {
         }
         List<String> services = new ArrayList<>(distinct);
 
-        String env = (lower.contains("staging") || lower.contains("stage")
-            || lower.contains("stg")) ? "staging" : "prod";
+        String sourceEnv = environmentAfter(lower, "from");
+        String targetEnv = environmentAfter(lower, "to");
+        String env = targetEnv != null ? targetEnv
+            : sourceEnv != null ? sourceEnv : mentionedEnvironment(lower);
         String version = firstMatch(VERSION, text);
+        if (version != null && !version.startsWith("v")) {
+            version = "v" + version;
+        }
         Integer replicas = null;
         if (lower.contains("scale") || lower.contains("replica")) {
             Matcher matcher = NUMBER.matcher(text);
@@ -70,10 +78,14 @@ public final class IntentNormalizer {
         boolean investigation = lower.contains("investigate")
             || lower.contains("why") || lower.contains("errors")
             || lower.contains("500") || lower.contains("failing")
-            || lower.contains("error");
+            || lower.contains("error") || lower.contains("prerequisite")
+            || lower.contains("pre-requisite") || lower.contains("preflight")
+            || lower.contains("readiness");
         boolean rollback = lower.contains("roll back") || lower.contains("rollback")
+            || ROLL_PRONOUN_BACK.matcher(lower).find()
             || lower.contains("revert") || lower.contains("last healthy");
-        boolean deploy = lower.contains("deploy");
+        boolean deploy = lower.contains("deploy") || lower.contains("promote")
+            || lower.contains("promotion");
         boolean scale = lower.contains("scale");
         boolean status = lower.contains("status update") || lower.contains("post status")
             || lower.contains("tell") || lower.contains("post an update");
@@ -87,10 +99,12 @@ public final class IntentNormalizer {
             kind = INVESTIGATE_ROLLBACK;
         } else if (rollback) {
             kind = ROLLBACK;
-        } else if (investigation) {
-            kind = services.isEmpty() ? UNKNOWN : INVESTIGATE;
+        } else if (deploy && investigation) {
+            kind = INVESTIGATE_DEPLOY;
         } else if (deploy) {
             kind = DEPLOY;
+        } else if (investigation) {
+            kind = services.isEmpty() ? UNKNOWN : INVESTIGATE;
         } else if (scale) {
             kind = SCALE;
         } else if (status) {
@@ -111,7 +125,27 @@ public final class IntentNormalizer {
                 kind = UNKNOWN;
             }
         }
-        return new NormalizedIntent(service, env, version, replicas, severity, text.trim(), kind);
+        return new NormalizedIntent(service, env, sourceEnv, targetEnv != null, version,
+            replicas, severity, text.trim(), kind);
+    }
+
+    private static String environmentAfter(String text, String preposition) {
+        Matcher matcher = Pattern.compile("\\b" + preposition
+            + "\\s+(production|prod|staging|stage|stg)\\b").matcher(text);
+        if (!matcher.find()) {
+            return null;
+        }
+        String environment = matcher.group(1);
+        return environment.equals("staging") || environment.equals("stage")
+            || environment.equals("stg") ? "staging" : "prod";
+    }
+
+    private static String mentionedEnvironment(String text) {
+        if (containsWord(text, "staging") || containsWord(text, "stage")
+            || containsWord(text, "stg")) {
+            return "staging";
+        }
+        return "prod";
     }
 
     private static boolean containsWord(String text, String word) {

@@ -141,4 +141,24 @@ public class RunRepository {
         return jdbc.query("select * from runs where status = :status",
             new MapSqlParameterSource("status", status.name()), row);
     }
+
+    public boolean hasActiveFleetUse(String sessionId, String service, String env) {
+        Boolean active = jdbc.queryForObject("""
+                select exists (
+                  select 1
+                  from runs r
+                  join run_steps s on s.run_id = r.id
+                  where r.session_id = :sid
+                    and r.status in ('PLANNED', 'AWAITING_APPROVAL', 'APPROVED',
+                                     'RUNNING', 'COMPENSATING')
+                    and s.params_json ->> 'service' = :service
+                    and s.params_json ->> 'env' = :env
+                )
+                """,
+                new MapSqlParameterSource("sid", sessionId)
+                    .addValue("service", service)
+                    .addValue("env", env),
+                Boolean.class);
+        return Boolean.TRUE.equals(active);
+    }
 }

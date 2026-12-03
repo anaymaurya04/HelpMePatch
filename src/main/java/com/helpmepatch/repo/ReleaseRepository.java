@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
+import java.util.List;
 
 @Repository
 public class ReleaseRepository {
@@ -45,5 +46,12 @@ public class ReleaseRepository {
                 from releases where service_name = :service order by version
                 """,
                 new MapSqlParameterSource("service", service), ROW);
+    }
+
+    public List<Release> findAll() {
+        return jdbc.query("""
+                select service_name, version, healthy, changelog
+                from releases order by service_name, version
+                """, ROW);
     }
 }

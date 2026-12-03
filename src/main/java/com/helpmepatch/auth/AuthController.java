@@ -4,7 +4,6 @@ import com.helpmepatch.domain.Role;
 import com.helpmepatch.sim.SeedService;
 import com.helpmepatch.sim.SessionService;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;

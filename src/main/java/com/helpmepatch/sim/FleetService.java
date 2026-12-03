@@ -1,12 +1,18 @@
 package com.helpmepatch.sim;
 
+import com.helpmepatch.audit.AuditContext;
+import com.helpmepatch.audit.AuditService;
 import com.helpmepatch.domain.Release;
 import com.helpmepatch.domain.ServiceState;
+import com.helpmepatch.api.ApiException;
 import com.helpmepatch.repo.DeployRepository;
 import com.helpmepatch.repo.FleetRepository;
 import com.helpmepatch.repo.ReleaseRepository;
+import com.helpmepatch.repo.RunRepository;
 import com.helpmepatch.web.NotFoundException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -19,18 +25,27 @@ public class FleetService {
     private final ReleaseRepository releases;
     private final DeployRepository deploys;
     private final SimulatorService simulator;
+    private final RunRepository runs;
+    private final AuditService audit;
 
     public FleetService(FleetRepository fleet, ReleaseRepository releases,
-                        DeployRepository deploys, SimulatorService simulator) {
+                        DeployRepository deploys, SimulatorService simulator,
+                        RunRepository runs, AuditService audit) {
         this.fleet = fleet;
         this.releases = releases;
         this.deploys = deploys;
         this.simulator = simulator;
+        this.runs = runs;
+        this.audit = audit;
     }
 
     public List<FleetItem> list(String sessionId) {
         Instant now = Instant.now();
         return fleet.findAll(sessionId).stream().map(state -> item(state, now)).toList();
+    }
+
+    public List<Release> releases() {
+        return releases.findAll();
     }
 
     public FleetItem get(String sessionId, String service, String env) {
@@ -75,6 +90,36 @@ public class FleetService {
         return fleet.updateReplicas(sessionId, service, env, replicas, startErrorRate, now);
     }
 
+    @Transactional
+    public void add(String sessionId, String service, String env, String version,
+                    AuditContext context) {
+        validateEnvironment(env);
+        Release release = releases.find(service, version)
+            .orElseThrow(() -> new NotFoundException(
+                "Unknown release: " + service + " " + version));
+        if (!fleet.insert(sessionId, service, env, version,
+            simulator.targetFor(release), Instant.now())) {
+            throw new ApiException(HttpStatus.CONFLICT, "FLEET_ENTRY_EXISTS",
+                service + "/" + env + " is already in the fleet.", null);
+        }
+        audit.fleetEntryAdded(context, service, env, version);
+    }
+
+    @Transactional
+    public void remove(String sessionId, String service, String env, AuditContext context) {
+        validateEnvironment(env);
+        state(sessionId, service, env);
+        if (runs.hasActiveFleetUse(sessionId, service, env)) {
+            throw new ApiException(HttpStatus.CONFLICT, "FLEET_ENTRY_IN_USE",
+                service + "/" + env + " is referenced by a plan or run that is still active.",
+                null);
+        }
+        if (!fleet.delete(sessionId, service, env)) {
+            throw new NotFoundException("Unknown service/env: " + service + "/" + env);
+        }
+        audit.fleetEntryRemoved(context, service, env);
+    }
+
     private FleetItem item(ServiceState state, Instant now) {
         EffectiveMetrics metrics = simulator.effective(state, release(state), now);
         return new FleetItem(
@@ -88,5 +133,12 @@ public class FleetService {
         return releases.find(state.serviceName(), state.currentVersion())
             .orElseThrow(() -> new IllegalStateException(
                 "Unknown release " + state.serviceName() + " " + state.currentVersion()));
+    }
+
+    private static void validateEnvironment(String env) {
+        if (!"prod".equals(env) && !"staging".equals(env)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ENVIRONMENT",
+                "Environment must be prod or staging.", null);
+        }
     }
 }

@@ -48,6 +48,36 @@ public class FleetRepository {
                 new MapSqlParameterSource("sid", sessionId), ROW);
     }
 
+    public boolean insert(String sessionId, String service, String env, String version,
+                          BigDecimal errorRate, Instant now) {
+        int rows = jdbc.update("""
+                insert into service_state
+                  (session_id, service_name, env, current_version, replicas,
+                   deploy_frozen, error_rate, updated_at)
+                values
+                  (:sid, :service, :env, :version, 1, false, :rate, :now)
+                on conflict (session_id, service_name, env) do nothing
+                """,
+                new MapSqlParameterSource("sid", sessionId)
+                    .addValue("service", service)
+                    .addValue("env", env)
+                    .addValue("version", version)
+                    .addValue("rate", errorRate)
+                    .addValue("now", JdbcTime.toDb(now)));
+        return rows == 1;
+    }
+
+    public boolean delete(String sessionId, String service, String env) {
+        int rows = jdbc.update("""
+                delete from service_state
+                where session_id = :sid and service_name = :service and env = :env
+                """,
+                new MapSqlParameterSource("sid", sessionId)
+                    .addValue("service", service)
+                    .addValue("env", env));
+        return rows == 1;
+    }
+
     public boolean updateVersion(String sessionId, String service, String env,
                                  String version, BigDecimal startErrorRate, Instant now) {
         int rows = jdbc.update("""

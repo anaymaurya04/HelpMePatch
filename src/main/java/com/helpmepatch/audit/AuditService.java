@@ -162,11 +162,18 @@ public class AuditService {
             Map.of("reset_at", Instant.now().toString()));
     }
 
+    public AuditEntry fleetEntryAdded(AuditContext ctx, String service, String env, String version) {
+        return append(ctx, EventType.FLEET_ENTRY_ADDED, null, null,
+            Map.of("service", service, "env", env, "version", version));
+    }
+
+    public AuditEntry fleetEntryRemoved(AuditContext ctx, String service, String env) {
+        return append(ctx, EventType.FLEET_ENTRY_REMOVED, null, null,
+            Map.of("service", service, "env", env, "history_preserved", true));
+    }
+
     public List<AuditEntry> list(String sessionId) {
         return auditRepo.list(sessionId);
     }
 
-    public AuditRepository repository() {
-        return auditRepo;
-    }
 }

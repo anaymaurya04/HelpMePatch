@@ -14,7 +14,7 @@ public class PlannerProperties {
         @Value("${helpmepatch.gemini.enabled:true}") boolean enabled,
         @Value("${helpmepatch.planner.force-fallback:false}") boolean forceFallback,
         @Value("${helpmepatch.gemini.api-key:}") String apiKey,
-        @Value("${helpmepatch.gemini.model:gemini-2.5-flash}") String model) {
+        @Value("${helpmepatch.gemini.model:gemini-3.5-flash-lite}") String model) {
         this.enabled = enabled;
         this.forceFallback = forceFallback;
         this.apiKey = apiKey;

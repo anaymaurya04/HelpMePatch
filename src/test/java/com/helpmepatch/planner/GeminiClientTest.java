@@ -29,13 +29,13 @@ class GeminiClientTest {
         builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         sleeper = new FakeSleeper();
-        return new GeminiClient(builder, sleeper, "test-key", "gemini-2.5-flash");
+        return new GeminiClient(builder, sleeper, "test-key", "gemini-3.5-flash-lite");
     }
 
     @Test
     void sends_system_instruction_schema_and_temperature_zero() {
         GeminiClient client = client();
-        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"))
+        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"))
             .andExpect(header("x-goog-api-key", "test-key"))
             .andExpect(content().json("""
                 {"generationConfig":{"temperature":0,"responseMimeType":"application/json"},
@@ -52,9 +52,9 @@ class GeminiClientTest {
     @Test
     void retries_once_on_429_then_succeeds() {
         GeminiClient client = client();
-        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"))
+        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"))
             .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
-        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"))
+        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"))
             .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
 
         assertThat(client.generate("s", "u", PromptLibrary.responseSchema())).contains("explanation");
@@ -65,11 +65,26 @@ class GeminiClientTest {
     @Test
     void does_not_retry_on_400() {
         GeminiClient client = client();
-        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"))
-            .andRespond(withStatus(HttpStatus.BAD_REQUEST));
+        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"))
+            .andRespond(withStatus(HttpStatus.BAD_REQUEST)
+                .body("provider details are not surfaced"));
 
         assertThatThrownBy(() -> client.generate("s", "u", PromptLibrary.responseSchema()))
-            .isInstanceOf(GeminiException.class);
+            .isInstanceOf(GeminiException.class)
+            .hasMessage("Gemini returned 400");
+        assertThat(sleeper.slept()).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    void reports_not_found_status_without_retry() {
+        GeminiClient client = client();
+        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"))
+            .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        assertThatThrownBy(() -> client.generate("s", "u", PromptLibrary.responseSchema()))
+            .isInstanceOf(GeminiException.class)
+            .hasMessage("Gemini returned 404");
         assertThat(sleeper.slept()).isEmpty();
         server.verify();
     }
@@ -77,13 +92,13 @@ class GeminiClientTest {
     @Test
     void parses_candidate_text_and_rejects_an_empty_candidate() {
         GeminiClient client = client();
-        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"))
+        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"))
             .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
         assertThat(client.generate("s", "u", PromptLibrary.responseSchema()))
             .contains("\"explanation\"");
 
         client = client();
-        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"))
+        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"))
             .andRespond(withSuccess("{\"candidates\":[]}", MediaType.APPLICATION_JSON));
         GeminiClient second = client;
         assertThatThrownBy(() -> second.generate("s", "u", PromptLibrary.responseSchema()))

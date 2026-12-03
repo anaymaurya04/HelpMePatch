@@ -66,6 +66,49 @@ class FallbackPlannerTest {
     }
 
     @Test
+    void preflight_request_for_known_staging_release_builds_read_only_plan() {
+        PlanProposal proposal = planner(acceptingValidator()).plan(
+            "there is a payment version 2.1.0 in staging, check for pre-requisites "
+                + "and build the safe implementation plan",
+            snapshot, "s1");
+
+        assertThat(proposal.clarificationNeeded()).isFalse();
+        assertThat(proposal.plan().steps()).extracting(PlanStep::action)
+            .containsExactly("correlate_changes", "get_status", "get_metrics", "list_deploys");
+        assertThat(proposal.plan().steps()).allSatisfy(step ->
+            assertThat(step.params()).containsEntry("service", "payment-service")
+                .containsEntry("env", "staging"));
+    }
+
+    @Test
+    void promotion_checks_source_then_deploys_to_explicit_destination() {
+        PlanProposal proposal = planner(acceptingValidator()).plan(
+            "promote payment v2.1.0 from staging to production, after checking prerequisites",
+            snapshot, "s1");
+
+        assertThat(proposal.clarificationNeeded()).isFalse();
+        assertThat(proposal.plan().steps()).extracting(PlanStep::action)
+            .containsExactly("correlate_changes", "get_status", "get_metrics",
+                "list_deploys", "deploy");
+        assertThat(proposal.plan().steps().subList(0, 4)).allSatisfy(step ->
+            assertThat(step.params()).containsEntry("env", "staging"));
+        assertThat(proposal.plan().steps().get(4).params())
+            .containsEntry("service", "payment-service")
+            .containsEntry("env", "prod")
+            .containsEntry("targetVersion", "v2.1.0");
+    }
+
+    @Test
+    void promotion_without_destination_requests_only_destination() {
+        PlanProposal proposal = planner(acceptingValidator()).plan(
+            "promote payment v2.1.0 from staging after checking prerequisites",
+            snapshot, "s1");
+
+        assertThat(proposal.clarificationNeeded()).isTrue();
+        assertThat(proposal.clarificationQuestion()).containsIgnoringCase("destination");
+    }
+
+    @Test
     void conditional_rollback_gets_a_guard() {
         PlanProposal proposal = planner(acceptingValidator()).plan(
             "roll back payment if the error rate is above 2%", snapshot, "s1");

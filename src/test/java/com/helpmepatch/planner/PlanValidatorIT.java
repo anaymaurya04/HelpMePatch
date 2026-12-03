@@ -18,6 +18,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PlanValidatorIT extends PostgresIT {
     @Autowired PlanValidator validator;
+    @Autowired FallbackPlanner fallback;
+    @Autowired SnapshotBuilder snapshots;
     @Autowired SeedService seed;
 
     private String sid;
@@ -146,6 +148,23 @@ class PlanValidatorIT extends PostgresIT {
 
         Plan deploy = new Plan("deploy", List.of(step("deploy", deployParams())), false, null);
         assertThat(validator.validate(deploy, sid)).isSameAs(deploy);
+    }
+
+    @Test
+    void promotion_preflight_plan_passes_real_validation() {
+        PlanProposal proposal = fallback.plan(
+            "promote payment v2.1.0 from staging to production, after checking prerequisites",
+            snapshots.build(sid), sid);
+
+        assertThat(proposal.clarificationNeeded()).isFalse();
+        assertThat(proposal.plan().steps()).extracting(PlanStep::action)
+            .containsExactly("correlate_changes", "get_status", "get_metrics",
+                "list_deploys", "deploy");
+        assertThat(proposal.plan().steps().subList(0, 4)).allSatisfy(step ->
+            assertThat(step.params()).containsEntry("env", "staging"));
+        assertThat(proposal.plan().steps().get(4).params())
+            .containsEntry("env", "prod")
+            .containsEntry("targetVersion", "v2.1.0");
     }
 
     @Test

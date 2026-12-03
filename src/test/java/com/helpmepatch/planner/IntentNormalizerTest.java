@@ -35,6 +35,30 @@ class IntentNormalizerTest {
     }
 
     @Test
+    void recognizes_preflight_request_with_unprefixed_version() {
+        var normalized = IntentNormalizer.normalize(
+            "there is a payment version 2.1.0 in staging, check for pre-requisites "
+                + "and build the safe implementation plan",
+            snapshot);
+
+        assertThat(normalized.service()).isEqualTo("payment-service");
+        assertThat(normalized.env()).isEqualTo("staging");
+        assertThat(normalized.targetVersion()).isEqualTo("v2.1.0");
+        assertThat(normalized.kind()).isEqualTo(IntentNormalizer.INVESTIGATE);
+    }
+
+    @Test
+    void promotion_uses_destination_environment_not_source_environment() {
+        var normalized = IntentNormalizer.normalize(
+            "promote payment v2.1.0 from staging to production, after checking prerequisites",
+            snapshot);
+
+        assertThat(normalized.env()).isEqualTo("prod");
+        assertThat(normalized.targetVersion()).isEqualTo("v2.1.0");
+        assertThat(normalized.kind()).isEqualTo("INVESTIGATE_DEPLOY");
+    }
+
+    @Test
     void ambiguous_and_unknown_are_reported() {
         assertThat(IntentNormalizer.normalize("deploy payment and order", snapshot).kind())
             .isEqualTo(IntentNormalizer.AMBIGUOUS);
@@ -46,6 +70,13 @@ class IntentNormalizerTest {
     void investigation_plus_rollback_is_distinguished() {
         assertThat(IntentNormalizer.normalize(
             "payment errors, investigate and roll back", snapshot).kind())
+            .isEqualTo(IntentNormalizer.INVESTIGATE_ROLLBACK);
+    }
+
+    @Test
+    void recognizes_common_roll_it_back_wording() {
+        assertThat(IntentNormalizer.normalize(
+            "payment-service is throwing errors in prod, roll it back", snapshot).kind())
             .isEqualTo(IntentNormalizer.INVESTIGATE_ROLLBACK);
     }
 }

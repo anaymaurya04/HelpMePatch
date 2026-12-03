@@ -45,7 +45,8 @@ class PromptLibraryTest {
     void system_prompt_forbids_invented_actions_and_versions() {
         assertThat(PromptLibrary.systemPrompt())
             .contains("Never invent an action")
-            .contains("Never invent a version")
+            .contains("Match versions with or without a leading \"v\"")
+            .contains("never invent a version")
             .contains("Output JSON only");
     }
 }

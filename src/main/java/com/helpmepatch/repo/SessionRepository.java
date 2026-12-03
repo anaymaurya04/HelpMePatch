@@ -33,20 +33,16 @@ public class SessionRepository {
 
     public List<String> findStaleSessions(Instant cutoff) {
         return jdbc.queryForList("""
-                select session_id from (
-                  select s.session_id,
-                         greatest(
-                           coalesce(
-                             (select max(a.created_at) from audit_log a
-                              where a.session_id = s.session_id),
-                             to_timestamp(0)
-                           ),
-                           max(s.updated_at)
-                         ) as last_active
-                  from service_state s
-                  group by s.session_id
-                ) t
-                where last_active < :cutoff
+                with session_activity as (
+                  select session_id, max(updated_at) as last_active
+                  from service_state group by session_id
+                  union all
+                  select session_id, max(created_at) as last_active
+                  from audit_log group by session_id
+                )
+                select session_id from session_activity
+                group by session_id
+                having max(last_active) < :cutoff
                 """,
                 new MapSqlParameterSource("cutoff", JdbcTime.toDb(cutoff)),
                 String.class);

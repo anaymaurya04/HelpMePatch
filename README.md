@@ -29,6 +29,7 @@ flowchart LR
 ## What works in the current demo
 
 - **A seeded service fleet:** `payment-service` in production starts unhealthy; staging and two other services provide healthy, frozen, and scaling scenarios.
+- **Admin fleet management:** The admin demo role can add a service/environment from the existing release catalog or remove an entry. Removal preserves run/deploy history, is blocked while an active run uses that entry, and the fleet can intentionally remain empty until reset.
 - **Natural-language planning:** Gemini can propose plans when configured. Without a usable Gemini key, the deterministic fallback keeps the demo available.
 - **Safety checks:** Plans are restricted to registered actions and validated against known services, environments, versions, and parameter types. Policy considers role, action risk, and environment.
 - **Preview before execution:** The backend performs a dry run in a rolled-back database transaction and returns a change preview.
@@ -36,19 +37,21 @@ flowchart LR
 - **Run timeline:** The React UI displays plan and step statuses. It currently refreshes run status by polling.
 - **Session isolation:** Demo data and run records are scoped to a signed demo session token.
 
+The role selector is a demo convenience, not identity verification. Fleet-management permissions are enforced by the API for the selected demo role, but this role-switching model is not suitable for real users or production authorization.
+
 The action registry includes status, metrics, deploy history, change correlation, deploy, rollback, scale, status update, and page-on-call actions. Mutating actions operate only on simulated data.
 
 ## Try the demo
 
-The seeded scenario is designed to show investigation followed by a rollback:
+The seeded scenario is designed to show investigation followed by a guarded rollback:
 
 1. Start the app using the local setup below and open `http://localhost:5173`.
-2. Ask **“Why is payment-service failing?”** to see a read-only investigation plan.
-3. Ask **“Roll back payment-service in prod”** to propose the simulated rollback to the last healthy version.
-4. Review the verdict and dry-run preview, then select **Execute**.
-5. Watch the run timeline reach a terminal status.
+2. Keep the pre-filled request, or enter **“payment-service is throwing errors in prod, roll back to the last healthy version if the error rate is above 2%”**.
+3. Review the read-only evidence checks, safety verdict, and before/after preview. The preview does not change anything.
+4. Choose **Run simulation** (or switch to the required demo role and approve when approval is required).
+5. Follow the readable timeline: it shows the recent-change clue, service metrics, release switch, and verification outcome.
 
-The fallback planner currently recognizes “rollback” and “roll back”; the phrase **“roll it back”** may be interpreted as investigation instead. For a predictable demo, use the exact examples above.
+The page labels the scenario as simulated. The recent-deploy correlation is an investigative clue, not proof that a release caused an incident.
 
 ## Local setup (Windows / PowerShell)
 
@@ -74,7 +77,7 @@ From the repository root:
 .\scripts\dev.ps1
 ```
 
-The script starts PostgreSQL through Docker Compose, then opens separate PowerShell windows for the backend and Vite frontend. Keep those windows open while using the app.
+The script loads local variables from `.env` if you have created one, without displaying their values. It starts PostgreSQL through Docker Compose, then opens separate PowerShell windows for the backend and Vite frontend. `.env` is ignored by Git; never commit or share it. Keep the server windows open while using the app.
 
 - Frontend: `http://localhost:5173`
 - Backend health check: `http://localhost:8081/healthz`
@@ -104,16 +107,16 @@ The Vite development server proxies API requests to the backend. Protected API r
 
 ### Optional Gemini planner
 
-The demo works without Gemini and uses the fallback planner. To enable Gemini for a local run, set the API key in the shell before starting the backend:
+The demo works without Gemini and uses the built-in planner. To enable Gemini with the all-in-one local setup, create an ignored `.env` file in the repository root and add:
 
-```powershell
-$env:GEMINI_API_KEY = '<your-local-key>'
-$env:GEMINI_MODEL = 'gemini-2.5-flash'
-$env:SPRING_PROFILES_ACTIVE = 'local'
-.\mvnw.cmd spring-boot:run
+```text
+GEMINI_API_KEY=your-key
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
-Never commit API keys. If Gemini is unavailable, the planner falls back to the deterministic templates.
+Restart the backend after editing `.env`. For manual backend startup, set `GEMINI_API_KEY` in that terminal before running Maven. Never paste the key into the chat, screenshots, or source control. If Gemini is unavailable, the planner falls back to deterministic templates.
+
+The planner badge shows whether Gemini or the built-in fallback supplied a plan. If a configured Gemini request falls back, the backend window logs a sanitized reason; the API key and response body are not logged.
 
 ## Tests and build
 
@@ -142,8 +145,8 @@ Or run the repository helper:
 
 - **Simulated operations only.** No production provider, deployment platform, cluster, incident-management service, or source-code patch integration is configured.
 - **Demo authentication only.** Users select a role; this is not suitable for real accounts or production authorization.
-- **Fallback language coverage is limited.** Use the documented prompts for a reliable demo.
-- **Approval handoff needs UI work.** The server enforces role requirements, but switching roles currently clears the visible plan and run.
+- **Fallback language coverage is limited.** It handles the documented demo scenario, but is not a general natural-language operations agent.
+- **Approval is a demo role switch.** The server enforces role requirements and the UI retains the current plan when switching roles, but this is not real identity or authentication.
 - **Live progress uses polling.** The SSE route is not yet a full event stream.
 - **Several planned judge-facing flows are unfinished.** Audit viewing/verification, chaos controls, and user undo are not complete end-to-end UI flows.
 - **Deployment packaging is not ready.** There is no Dockerfile or configured public deployment in this repository yet.

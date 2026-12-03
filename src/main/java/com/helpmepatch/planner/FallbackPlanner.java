@@ -21,10 +21,11 @@ public class FallbackPlanner {
         IntentNormalizer.NormalizedIntent normalized = IntentNormalizer.normalize(intent, snapshot);
 
         Plan plan = switch (normalized.kind()) {
-            case IntentNormalizer.INVESTIGATE -> new Plan("Investigate " + normalized.service(),
-                reads(normalized), false, null);
+            case IntentNormalizer.INVESTIGATE -> investigationPlan(normalized);
             case IntentNormalizer.INVESTIGATE_ROLLBACK -> investigateThenRollback(
                 intent, snapshot, normalized);
+            case IntentNormalizer.INVESTIGATE_DEPLOY -> investigateThenDeploy(
+                normalized);
             case IntentNormalizer.ROLLBACK -> rollbackPlan(intent, snapshot, normalized);
             case IntentNormalizer.DEPLOY -> deployPlan(normalized);
             case IntentNormalizer.SCALE -> scalePlan(normalized);
@@ -59,9 +60,15 @@ public class FallbackPlanner {
         List<PlanStep> steps = new ArrayList<>(reads(normalized));
         Map<String, Object> params = targetParams(normalized);
         params.put("targetVersion", target);
-        steps.add(new PlanStep("rollback", params, rollbackGuard(intent)));
-        return new Plan("Investigate " + normalized.service() + " and roll back to "
-            + target, steps, false, null);
+        PlanGuard guard = rollbackGuard(intent);
+        steps.add(new PlanStep("rollback", params, guard));
+        String explanation = guard == null
+            ? "First compare recent releases, service health, and error trends. Then switch "
+                + normalized.service() + " back to " + target + ", the last version marked healthy."
+            : "First compare recent releases, service health, and error trends. If the failure "
+                + "rate is above 2%, switch " + normalized.service() + " back to " + target
+                + ", the last version marked healthy.";
+        return new Plan(explanation, steps, false, null);
     }
 
     private Plan rollbackPlan(String intent, PlannerSnapshot snapshot,
@@ -73,18 +80,57 @@ public class FallbackPlanner {
         }
         Map<String, Object> params = targetParams(normalized);
         params.put("targetVersion", target);
-        return new Plan("Roll back " + normalized.service() + " to " + target,
-            List.of(new PlanStep("rollback", params, rollbackGuard(intent))), false, null);
+        PlanGuard guard = rollbackGuard(intent);
+        String explanation = guard == null
+            ? "Switch " + normalized.service() + " back to " + target
+                + ", the last version marked healthy."
+            : "If the failure rate is above 2%, switch " + normalized.service() + " back to "
+                + target + ", the last version marked healthy.";
+        return new Plan(explanation, List.of(new PlanStep("rollback", params, guard)),
+            false, null);
     }
 
     private Plan deployPlan(IntentNormalizer.NormalizedIntent normalized) {
         if (normalized.targetVersion() == null) {
             return clarification("Which version should I deploy?");
         }
+        if (normalized.sourceEnv() != null && !normalized.targetEnvExplicit()) {
+            return clarification("Which destination environment should "
+                + normalized.service() + " be promoted to?");
+        }
         Map<String, Object> params = targetParams(normalized);
         params.put("targetVersion", normalized.targetVersion());
         return new Plan("Deploy " + normalized.targetVersion() + " of "
             + normalized.service(), List.of(step("deploy", params)), false, null);
+    }
+
+    private Plan investigateThenDeploy(IntentNormalizer.NormalizedIntent normalized) {
+        if (normalized.targetVersion() == null) {
+            return clarification("Which version should I promote?");
+        }
+        if (normalized.sourceEnv() != null && !normalized.targetEnvExplicit()) {
+            return clarification("Which destination environment should "
+                + normalized.service() + " be promoted to?");
+        }
+        String sourceEnv = normalized.sourceEnv() == null
+            ? normalized.env() : normalized.sourceEnv();
+        List<PlanStep> steps = new ArrayList<>(reads(normalized, sourceEnv));
+        Map<String, Object> params = targetParams(normalized);
+        params.put("targetVersion", normalized.targetVersion());
+        steps.add(step("deploy", params));
+        return new Plan("Check prerequisites for " + normalized.targetVersion() + " in "
+            + sourceEnv + ", then promote it to " + normalized.env() + ".",
+            steps, false, null);
+    }
+
+    private Plan investigationPlan(IntentNormalizer.NormalizedIntent normalized) {
+        String focus = normalized.targetVersion() == null
+            ? ""
+            : " for version " + normalized.targetVersion();
+        return new Plan("Check recent releases, service health, error rates, and response times "
+            + "for " + normalized.service() + "/" + normalized.env() + focus
+            + ". This read-only preflight makes no service changes.",
+            reads(normalized), false, null);
     }
 
     private Plan scalePlan(IntentNormalizer.NormalizedIntent normalized) {
@@ -123,7 +169,11 @@ public class FallbackPlanner {
     }
 
     private List<PlanStep> reads(IntentNormalizer.NormalizedIntent normalized) {
-        Map<String, Object> params = targetParams(normalized);
+        return reads(normalized, normalized.env());
+    }
+
+    private List<PlanStep> reads(IntentNormalizer.NormalizedIntent normalized, String env) {
+        Map<String, Object> params = targetParams(normalized, env);
         return List.of(
             step("correlate_changes", params),
             step("get_status", params),
@@ -132,9 +182,14 @@ public class FallbackPlanner {
     }
 
     private Map<String, Object> targetParams(IntentNormalizer.NormalizedIntent normalized) {
+        return targetParams(normalized, normalized.env());
+    }
+
+    private Map<String, Object> targetParams(IntentNormalizer.NormalizedIntent normalized,
+                                             String env) {
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("service", normalized.service());
-        params.put("env", normalized.env());
+        params.put("env", env);
         return params;
     }
 

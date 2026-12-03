@@ -19,11 +19,16 @@ class PlanResolverIT extends PostgresIT {
             List.of(new PlanStep("rollback", params, null)), false, null);
     }
 
+    private IntentNormalizer.NormalizedIntent intent(String env, String sourceEnv) {
+        return new IntentNormalizer.NormalizedIntent(
+            null, env, sourceEnv, false, null, null, "INFO", "", "UNKNOWN");
+    }
+
     @Test
     void fills_default_env_and_rollback_target() {
         seed.seedIfEmpty("p1");
         var plan = rollback(Map.of("service", "payment-service"));
-        var resolved = resolver.resolve(plan, "p1");
+        var resolved = resolver.resolve(plan, "p1", intent("prod", null));
         assertThat(resolved.errors()).isEmpty();
         assertThat(resolved.plan().steps().get(0).params())
             .containsEntry("env", "prod").containsEntry("targetVersion", "v1.0.4");
@@ -33,7 +38,7 @@ class PlanResolverIT extends PostgresIT {
     void refuses_when_no_healthy_target_exists() {
         seed.seedIfEmpty("p1");
         var plan = rollback(Map.of("service", "payment-service", "env", "staging"));
-        assertThat(resolver.resolve(plan, "p1").errors()).isNotEmpty();
+        assertThat(resolver.resolve(plan, "p1", intent("staging", null)).errors()).isNotEmpty();
     }
 
     @Test
@@ -42,9 +47,21 @@ class PlanResolverIT extends PostgresIT {
         var plan = new Plan("scale",
             List.of(new PlanStep("scale", Map.of("service", "payment-service", "replicas", 5), null)),
             false, null);
-        var resolved = resolver.resolve(plan, "p1");
+        var resolved = resolver.resolve(plan, "p1", intent("prod", null));
         assertThat(resolved.errors()).isEmpty();
         assertThat(resolved.plan().steps().get(0).params())
             .containsEntry("env", "prod").containsEntry("replicas", 5);
+    }
+
+    @Test
+    void defaults_read_actions_to_the_source_environment_for_promotions() {
+        var plan = new Plan("check staging before promotion",
+            List.of(new PlanStep("get_status", Map.of("service", "payment-service"), null)),
+            false, null);
+
+        var resolved = resolver.resolve(plan, "p1", intent("prod", "staging"));
+
+        assertThat(resolved.errors()).isEmpty();
+        assertThat(resolved.plan().steps().get(0).params()).containsEntry("env", "staging");
     }
 }

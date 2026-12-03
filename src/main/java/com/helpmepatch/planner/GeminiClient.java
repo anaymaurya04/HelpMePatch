@@ -20,7 +20,7 @@ public class GeminiClient {
 
     public GeminiClient(RestClient.Builder builder, Sleeper sleeper,
                         @Value("${helpmepatch.gemini.api-key:}") String apiKey,
-                        @Value("${helpmepatch.gemini.model:gemini-2.5-flash}") String model) {
+                        @Value("${helpmepatch.gemini.model:gemini-3.5-flash-lite}") String model) {
         this.sleeper = sleeper;
         this.model = model;
         this.client = builder
@@ -40,7 +40,6 @@ public class GeminiClient {
                 "responseSchema", schema,
                 "maxOutputTokens", 1024));
 
-        RestClientResponseException failure = null;
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
                 String raw = client.post()
@@ -50,7 +49,6 @@ public class GeminiClient {
                     .body(String.class);
                 return parse(raw);
             } catch (RestClientResponseException e) {
-                failure = e;
                 boolean retryable = e.getStatusCode().value() == 429
                     || e.getStatusCode().is5xxServerError();
                 if (retryable && attempt == 0) {
@@ -59,8 +57,11 @@ public class GeminiClient {
                 }
                 throw new GeminiException("Gemini returned " + e.getStatusCode().value(),
                     retryable);
+            } catch (GeminiException e) {
+                throw e;
             } catch (Exception e) {
-                throw new GeminiException("Gemini call failed: " + e.getMessage(), true);
+                throw new GeminiException(
+                    "Gemini call failed (" + e.getClass().getSimpleName() + ")", true);
             }
         }
         throw new GeminiException("Gemini call failed", true);

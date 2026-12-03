@@ -99,4 +99,12 @@ class SimulatorTest {
         var state = state("v1.0.5", 0.0600, T0.minusSeconds(10));
         assertThat(sim.startValue(state, T0)).isEqualByComparingTo(sim.effective(state, T0).errorRate());
     }
+
+    @Test
+    void future_update_timestamp_does_not_produce_nan_metrics() {
+        var state = state("v2.1.0", 0.0030, T0.plusSeconds(60));
+        var metrics = sim.effective(state, T0);
+        assertThat(metrics.errorRate()).isBetween(
+            new BigDecimal("0.0025"), new BigDecimal("0.0035"));
+    }
 }

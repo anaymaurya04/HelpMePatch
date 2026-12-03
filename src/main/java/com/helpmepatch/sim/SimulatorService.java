@@ -33,7 +33,8 @@ public class SimulatorService {
     public EffectiveMetrics effective(ServiceState state, Release release, Instant now) {
         BigDecimal target = targetFor(release);
         double start = state.errorRate().doubleValue();
-        double elapsedSec = Duration.between(state.updatedAt(), now).toMillis() / 1000.0;
+        double elapsedSec = Math.max(0,
+            Duration.between(state.updatedAt(), now).toMillis()) / 1000.0;
         double base = target.doubleValue()
             + (start - target.doubleValue()) * Math.exp(-elapsedSec / DECAY_SECONDS);
 

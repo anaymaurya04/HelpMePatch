@@ -8,6 +8,8 @@ target/
 .vscode/
 node_modules/
 frontend/dist/
+/plans/
+/HelpMePatch Build Spec v3.docx
 *.log
 .DS_Store
 Thumbs.db

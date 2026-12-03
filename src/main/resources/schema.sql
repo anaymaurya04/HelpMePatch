@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS runs (
   via           VARCHAR(16) NOT NULL CHECK (via IN ('INTENT','MANUAL')),
   source        VARCHAR(16) NOT NULL CHECK (source IN ('GEMINI','FALLBACK','MANUAL')),
   status        VARCHAR(24) NOT NULL CHECK (status IN ('DENIED','PLANNED','AWAITING_APPROVAL','APPROVED','CANCELLED','RUNNING','SUCCEEDED','COMPENSATING','ROLLED_BACK','COMPENSATION_FAILED','ABORTED')),
-  outcome       VARCHAR(32),
+  outcome       TEXT,
   approved_by   VARCHAR(64),
   approver_role VARCHAR(32),
   plan_json     JSONB NOT NULL,

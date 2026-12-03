@@ -6,6 +6,7 @@ import com.helpmepatch.sim.SeedService;
 import com.helpmepatch.test.FakeClock;
 import com.helpmepatch.test.FakeClockConfig;
 import com.helpmepatch.test.PostgresIT;
+import com.helpmepatch.repo.SessionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,10 +25,12 @@ class DeployActionIT extends PostgresIT {
     @Autowired FleetService fleet;
     @Autowired JdbcTemplate jdbc;
     @Autowired FakeClock clock;
+    @Autowired SessionRepository sessions;
 
     @BeforeEach
     void resetClock() {
         clock.set(Instant.now());
+        sessions.deleteAll("d1");
     }
 
     private Ctx ctx() {

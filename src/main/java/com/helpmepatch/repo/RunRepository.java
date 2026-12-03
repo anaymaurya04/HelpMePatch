@@ -126,6 +126,17 @@ public class RunRepository {
         return rows == 1;
     }
 
+    public boolean updateVerdicts(String runId, String sessionId, JsonNode verdicts) {
+        int rows = jdbc.update("""
+                update runs set verdicts_json = cast(:verdicts as jsonb), updated_at = now()
+                where id = :id and session_id = :sid
+                """,
+            new MapSqlParameterSource("id", runId)
+                .addValue("sid", sessionId)
+                .addValue("verdicts", Jsonb.write(mapper, verdicts)));
+        return rows == 1;
+    }
+
     public List<Run> findByStatus(RunStatus status) {
         return jdbc.query("select * from runs where status = :status",
             new MapSqlParameterSource("status", status.name()), row);

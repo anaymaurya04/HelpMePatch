@@ -16,4 +16,15 @@ public enum Role {
     public boolean atLeast(Role required) {
         return rank >= required.rank;
     }
+
+    public static Role parse(String raw) {
+        if (raw == null) {
+            throw new IllegalArgumentException("role is required");
+        }
+        try {
+            return valueOf(raw);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Unknown role: " + raw);
+        }
+    }
 }

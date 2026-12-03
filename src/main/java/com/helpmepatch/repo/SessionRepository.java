@@ -16,6 +16,10 @@ public class SessionRepository {
     }
 
     public void deleteSession(String sessionId) {
+        deleteAll(sessionId);
+    }
+
+    public void deleteAll(String sessionId) {
         MapSqlParameterSource p = new MapSqlParameterSource("sid", sessionId);
         jdbc.update("delete from run_steps where session_id = :sid", p);
         jdbc.update("delete from runs where session_id = :sid", p);
@@ -29,12 +33,20 @@ public class SessionRepository {
 
     public List<String> findStaleSessions(Instant cutoff) {
         return jdbc.queryForList("""
-                select distinct s.session_id
-                from service_state s
-                where coalesce(
-                  (select max(a.created_at) from audit_log a where a.session_id = s.session_id),
-                  s.updated_at
-                ) < :cutoff
+                select session_id from (
+                  select s.session_id,
+                         greatest(
+                           coalesce(
+                             (select max(a.created_at) from audit_log a
+                              where a.session_id = s.session_id),
+                             to_timestamp(0)
+                           ),
+                           max(s.updated_at)
+                         ) as last_active
+                  from service_state s
+                  group by s.session_id
+                ) t
+                where last_active < :cutoff
                 """,
                 new MapSqlParameterSource("cutoff", JdbcTime.toDb(cutoff)),
                 String.class);

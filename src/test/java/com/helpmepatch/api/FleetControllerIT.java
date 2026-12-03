@@ -5,12 +5,15 @@ import com.helpmepatch.test.PostgresIT;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @AutoConfigureMockMvc
@@ -20,7 +23,15 @@ class FleetControllerIT extends PostgresIT {
 
     @Test
     void fleet_returns_effective_metrics() throws Exception {
-        String body = mvc.perform(get("/api/fleet").header("X-Session-Id", "smoke1"))
+        String authBody = mvc.perform(post("/api/auth/switch-role")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("role", "engineer"))))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        String token = json.readTree(authBody).get("token").asText();
+
+        String body = mvc.perform(get("/api/fleet")
+                .header("Authorization", "Bearer " + token))
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         var items = json.readTree(body).get("items");

@@ -1,5 +1,6 @@
 package com.helpmepatch.api;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.helpmepatch.action.Action;
 import com.helpmepatch.action.Ctx;
 import com.helpmepatch.action.ParamSpec;
@@ -34,16 +35,18 @@ public class ManualActionService {
     private final RunStepRepository steps;
     private final ExecutionEngine engine;
     private final Clock clock;
+    private final ObjectMapper mapper;
 
     public ManualActionService(FleetService fleet, PolicyEngine policy,
                                RunRepository runs, RunStepRepository steps,
-                               ExecutionEngine engine, Clock clock) {
+                               ExecutionEngine engine, Clock clock, ObjectMapper mapper) {
         this.fleet = fleet;
         this.policy = policy;
         this.runs = runs;
         this.steps = steps;
         this.engine = engine;
         this.clock = clock;
+        this.mapper = mapper;
     }
 
     public Run createAndStart(Action action, Map<String, Object> params,
@@ -79,7 +82,8 @@ public class ManualActionService {
         var now = clock.instant();
         Run run = new Run(runId, ctx.sessionId(), "Manual " + action.name(),
             ctx.actor(), ctx.role().name(), Via.MANUAL, Source.MANUAL,
-            RunStatus.PLANNED, null, null, null, null, null, now, now);
+            RunStatus.PLANNED, null, null, null, mapper.createObjectNode(),
+            mapper.createObjectNode(), now, now);
         runs.insert(run);
 
         Map<String, Object> guard = new LinkedHashMap<>();

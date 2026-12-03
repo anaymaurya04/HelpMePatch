@@ -101,7 +101,8 @@ public class PlanService {
         var now = clock.instant();
         Run run = new Run(runId, ctx.sessionId(), prompt, ctx.actor(), ctx.role().name(),
             Via.INTENT, Source.valueOf(proposal.source()), RunStatus.PLANNED,
-            null, null, null, mapper.valueToTree(finalPlan), null, now, now);
+            null, null, null, mapper.valueToTree(finalPlan),
+            mapper.createObjectNode(), now, now);
         runs.insert(run);
 
         List<PolicyDecision> decisions = new ArrayList<>();

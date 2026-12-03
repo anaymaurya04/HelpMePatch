@@ -4,24 +4,24 @@ import './App.css'
 type FleetItem = {
   service: string
   env: string
-  currentVersion: string
-  lastHealthyVersion: string | null
+  current_version: string
+  last_healthy_version: string | null
   replicas: number
-  deployFrozen: boolean
-  errorRate: number
-  latencyMs: number
+  deploy_frozen: boolean
+  error_rate: number
+  latency_ms: number
 }
 
 type Plan = {
-  runId: string | null
+  run_id: string | null
   status: string | null
   source: string
   explanation: string
-  overallVerdict: string | null
-  requiredRole: string | null
-  clarificationNeeded: boolean
-  clarificationQuestion: string | null
-  dryRun: Array<{ stepIndex: number; action: string; error: string | null }>
+  overall_verdict: string | null
+  required_role: string | null
+  clarification_needed: boolean
+  clarification_question: string | null
+  dry_run: Array<{ step_index: number; action: string; error: string | null }>
   plan: unknown
 }
 
@@ -30,7 +30,7 @@ type Run = {
   goal: string
   status: string
   outcome: string | null
-  steps: Array<{ stepIndex: number; action: string; status: string }>
+  steps: Array<{ step_index: number; action: string; status: string }>
 }
 
 const api = async (path: string, token: string, options?: RequestInit) => {
@@ -65,7 +65,10 @@ function App() {
     try {
       const body = await fetch('/api/auth/switch-role', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({ role: nextRole }),
       }).then(r => r.json())
       setToken(body.token)
@@ -124,8 +127,8 @@ function App() {
         body: JSON.stringify({ prompt }),
       })
       setPlan(result)
-      if (result.runId) {
-        const detail = await api(`/api/runs/${result.runId}`, token)
+      if (result.run_id) {
+        const detail = await api(`/api/runs/${result.run_id}`, token)
         setRun(detail)
       }
     } catch (e) {
@@ -136,15 +139,15 @@ function App() {
   }
 
   const approve = async () => {
-    if (!plan?.runId) return
+    if (!plan?.run_id) return
     setBusy(true)
     setError('')
     try {
-      await api(`/api/runs/${plan.runId}/approve`, token, {
+      await api(`/api/runs/${plan.run_id}/approve`, token, {
         method: 'POST',
         body: JSON.stringify({ note: 'Approved for demo' }),
       })
-      setRun(await api(`/api/runs/${plan.runId}`, token))
+      setRun(current => current ? { ...current, status: 'RUNNING' } : current)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -153,12 +156,12 @@ function App() {
   }
 
   const execute = async () => {
-    if (!plan?.runId) return
+    if (!plan?.run_id) return
     setBusy(true)
     setError('')
     try {
-      await api(`/api/runs/${plan.runId}/execute`, token, { method: 'POST' })
-      setRun(await api(`/api/runs/${plan.runId}`, token))
+      await api(`/api/runs/${plan.run_id}/execute`, token, { method: 'POST' })
+      setRun(current => current ? { ...current, status: 'RUNNING' } : current)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -219,9 +222,9 @@ function App() {
                 <strong>{item.service}</strong>
                 <small>{item.env}</small>
               </div>
-              <div className="metric"><span>Version</span><b>{item.currentVersion}</b></div>
+              <div className="metric"><span>Version</span><b>{item.current_version}</b></div>
               <div className="metric"><span>Replicas</span><b>{item.replicas}</b></div>
-              <div className="metric"><span>Error rate</span><b>{(item.errorRate * 100).toFixed(1)}%</b></div>
+              <div className="metric"><span>Error rate</span><b>{(item.error_rate * 100).toFixed(1)}%</b></div>
             </article>
           ))}
         </div>
@@ -229,25 +232,25 @@ function App() {
         <div className="panel plan-panel">
           <div className="panel-title"><h2>Plan</h2>{plan && <span>{plan.source}</span>}</div>
           {!plan && <p className="empty">Submit an incident request to generate a safe plan.</p>}
-          {plan?.clarificationNeeded && (
+          {plan?.clarification_needed && (
             <div className="clarification">
               <b>Clarification needed</b>
-              <p>{plan.clarificationQuestion}</p>
+              <p>{plan.clarification_question}</p>
             </div>
           )}
-          {plan && !plan.clarificationNeeded && (
+          {plan && !plan.clarification_needed && (
             <>
               <p className="explanation">{plan.explanation}</p>
-              <div className={`verdict ${plan.overallVerdict?.toLowerCase()}`}>
+              <div className={`verdict ${plan.overall_verdict?.toLowerCase()}`}>
                 <span>Verdict</span>
-                <b>{plan.overallVerdict}</b>
-                {plan.requiredRole && <small>Requires {plan.requiredRole}</small>}
+                <b>{plan.overall_verdict}</b>
+                {plan.required_role && <small>Requires {plan.required_role}</small>}
               </div>
-              {plan.dryRun?.length > 0 && (
+              {plan.dry_run?.length > 0 && (
                 <div className="steps">
-                  {plan.dryRun.map(step => (
-                    <div className="step" key={step.stepIndex}>
-                      <span>{step.stepIndex + 1}</span>
+                  {plan.dry_run.map(step => (
+                    <div className="step" key={step.step_index}>
+                      <span>{step.step_index + 1}</span>
                       <div><b>{step.action}</b><small>{step.error || 'Dry run predicted safe'}</small></div>
                     </div>
                   ))}
@@ -273,7 +276,7 @@ function App() {
               <p className="goal">{run.goal}</p>
               <div className="timeline">
                 {run.steps.map(step => (
-                  <div className={`timeline-step ${step.status.toLowerCase()}`} key={step.stepIndex}>
+                  <div className={`timeline-step ${step.status.toLowerCase()}`} key={step.step_index}>
                     <i />
                     <div><b>{step.action}</b><small>{step.status}</small></div>
                   </div>

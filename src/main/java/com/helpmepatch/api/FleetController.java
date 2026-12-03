@@ -1,30 +1,30 @@
 package com.helpmepatch.api;
 
+import com.helpmepatch.auth.RequestContext;
+import com.helpmepatch.sim.FleetItem;
 import com.helpmepatch.sim.FleetService;
-import com.helpmepatch.sim.SeedService;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/**
- * Thin Day 1 smoke endpoint. The authenticated fleet API lands with the API module.
- */
 @RestController
 public class FleetController {
     private final FleetService fleet;
-    private final SeedService seed;
 
-    public FleetController(FleetService fleet, SeedService seed) {
+    public FleetController(FleetService fleet) {
         this.fleet = fleet;
-        this.seed = seed;
     }
 
     @GetMapping("/api/fleet")
-    public Map<String, Object> list(
-        @RequestHeader(value = "X-Session-Id", defaultValue = "demo") String sessionId) {
-        seed.seedIfEmpty(sessionId);
-        return Map.of("items", fleet.list(sessionId));
+    public Map<String, Object> list() {
+        var ctx = RequestContext.get();
+        return Map.of("items", fleet.list(ctx.sessionId()));
+    }
+
+    @GetMapping("/api/fleet/{service}/{env}")
+    public FleetItem one(@PathVariable String service, @PathVariable String env) {
+        return fleet.get(RequestContext.get().sessionId(), service, env);
     }
 }

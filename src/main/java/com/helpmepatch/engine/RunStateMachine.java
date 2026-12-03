@@ -1,12 +1,14 @@
 package com.helpmepatch.engine;
 
 import com.helpmepatch.domain.RunStatus;
+import org.springframework.stereotype.Component;
 
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
 
+@Component
 public class RunStateMachine {
     private static final Map<RunStatus, Set<RunStatus>> TRANSITIONS = build();
 

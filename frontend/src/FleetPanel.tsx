@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api } from './api'
 import type { FleetItem } from './fleetTypes'
+import type { ShopMetrics } from './shopTypes'
 
 type Release = {
   service_name: string
@@ -14,10 +15,11 @@ type Props = {
   role: string
   token: string
   disabled: boolean
+  shopMetrics: ShopMetrics | null
   onFleetUpdated: (items: FleetItem[]) => void
 }
 
-export function FleetPanel({ fleet, role, token, disabled, onFleetUpdated }: Props) {
+export function FleetPanel({ fleet, role, token, disabled, shopMetrics, onFleetUpdated }: Props) {
   const [releases, setReleases] = useState<Release[]>([])
   const [service, setService] = useState('')
   const [version, setVersion] = useState('')
@@ -30,6 +32,8 @@ export function FleetPanel({ fleet, role, token, disabled, onFleetUpdated }: Pro
     [releases],
   )
   const versions = releases.filter(release => release.service_name === service)
+  const liveShop = shopMetrics?.mode === 'LOCAL_LIVE'
+  const visibleFleet = fleet
 
   useEffect(() => {
     if (!token || role !== 'admin') return
@@ -89,26 +93,52 @@ export function FleetPanel({ fleet, role, token, disabled, onFleetUpdated }: Pro
 
   return (
     <div className="panel fleet-panel">
-      <div className="panel-title"><h2>Fleet</h2><span>Live simulation</span></div>
-      {fleet.length === 0 && <p className="fleet-empty">No services are in this demo fleet yet.</p>}
-      {fleet.map(item => (
-        <article className="service" key={`${item.service}-${item.env}`}>
-          <div>
-            <strong>{item.service}</strong>
-            <small>{item.env}</small>
-          </div>
-          <div className="metric"><span>Version</span><b>{item.current_version}</b></div>
-          <div className="metric"><span>Replicas</span><b>{item.replicas}</b></div>
-          <div className="metric"><span>Error rate</span><b>{(item.error_rate * 100).toFixed(1)}%</b></div>
-          {role === 'admin' && (
-            <button className="fleet-remove" onClick={() => void remove(item)}
-              disabled={disabled || saving} aria-label={`Remove ${item.service} ${item.env}`}>
-              Remove
-            </button>
-          )}
-        </article>
-      ))}
-      {role === 'admin' && (
+      <div className="panel-title">
+        <h2>Fleet</h2><span>{liveShop ? 'Local shop · observed' : 'Simulated demo services'}</span>
+      </div>
+      <section className="fleet-shop-evidence">
+        <strong>payment-service / prod</strong>
+        <span>
+          {shopMetrics?.latest_probe_requests
+            ? `${shopMetrics.latest_probe_failures} / ${shopMetrics.latest_probe_requests} failed`
+            : shopMetrics?.shopper_requests
+              ? `${shopMetrics.shopper_failures} / ${shopMetrics.shopper_requests} customer checkouts failed`
+              : 'No real shop requests recorded yet'}
+        </span>
+        <small>
+          {liveShop
+            ? shopMetrics?.latest_probe_error_rate != null
+              ? `${(shopMetrics.latest_probe_error_rate * 100).toFixed(2)}% from the latest ${shopMetrics.latest_probe_source} sample · release ${shopMetrics.release_sha?.slice(0, 12) ?? 'unknown'}`
+              : 'No observed checkout sample. Run the fixed probe in the live shop.'
+            : 'Live shop evidence is unavailable; this demo fleet is simulated.'}
+        </small>
+      </section>
+      <details className="simulated-fleet" open={!liveShop}>
+        <summary>{liveShop
+          ? 'Simulated service fleet · separate demo data'
+          : 'Manage simulated demo services'}</summary>
+        <div className="fleet-simulated-label">
+          This list is simulator-backed and is separate from the observed local shop above.
+        </div>
+        {visibleFleet.length === 0 && <p className="fleet-empty">No simulated services are in this demo fleet.</p>}
+        {visibleFleet.map(item => (
+          <article className="service" key={`${item.service}-${item.env}`}>
+            <div>
+              <strong>{item.service}</strong>
+              <small>{item.env}</small>
+            </div>
+            <div className="metric"><span>Version</span><b>{item.current_version}</b></div>
+            <div className="metric"><span>Replicas</span><b>{item.replicas}</b></div>
+            <div className="metric"><span>Error rate</span><b>{(item.error_rate * 100).toFixed(1)}%</b></div>
+            {role === 'admin' && (
+              <button className="fleet-remove" onClick={() => void remove(item)}
+                disabled={disabled || saving} aria-label={`Remove ${item.service} ${item.env}`}>
+                Remove
+              </button>
+            )}
+          </article>
+        ))}
+        {role === 'admin' && (
         <form className="fleet-add" onSubmit={event => void add(event)}>
           <strong>Add service environment</strong>
           <label>
@@ -144,7 +174,8 @@ export function FleetPanel({ fleet, role, token, disabled, onFleetUpdated }: Pro
             Add to fleet
           </button>
         </form>
-      )}
+        )}
+      </details>
       {error && <p className="fleet-error" role="alert">{error}</p>}
     </div>
   )

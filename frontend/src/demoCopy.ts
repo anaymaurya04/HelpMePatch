@@ -10,8 +10,10 @@ const actionLabels: Record<string, string> = {
   correlate_changes: 'Look for a recent change linked to the incident',
   get_status: 'Check the service status',
   get_metrics: 'Measure errors and response time',
+  get_shop_metrics: 'Read observed local shop request outcomes',
   list_deploys: 'Review recent releases',
   rollback: 'Roll back to a known version',
+  rollback_shop: 'Restore the last verified local shop release',
   deploy: 'Deploy a version',
   scale: 'Change the number of service instances',
   post_status_update: 'Post an incident update',
@@ -38,7 +40,7 @@ export function sourceLabel(source: string) {
 export function verdictCopy(verdict: string | null) {
   switch (verdict) {
     case 'ALLOW':
-      return 'Ready to run in the simulator.'
+      return 'Ready to run; live local actions use the managed demo shop.'
     case 'NEEDS_APPROVAL':
       return 'A higher-privilege demo role must approve before it can run.'
     case 'DENY':
@@ -54,12 +56,18 @@ export function formatRate(value: unknown) {
 }
 
 export function planSummary(steps: PlanStep[]) {
-  const rollback = steps.find(step => step.action === 'rollback')
+  const rollback = steps.find(step =>
+    step.action === 'rollback' || step.action === 'rollback_shop',
+  )
   const reads = steps.some(step =>
-    ['correlate_changes', 'get_status', 'get_metrics', 'list_deploys'].includes(step.action),
+    ['correlate_changes', 'get_status', 'get_metrics', 'get_shop_metrics',
+      'list_deploys'].includes(step.action),
   )
 
   if (rollback) {
+    if (rollback.action === 'rollback_shop') {
+      return 'It reads proxy-observed checkout outcomes, restores the last verified local shop release, then runs 100 fresh mock checkouts.'
+    }
     const target = rollback.params?.targetVersion
     const targetText = target ? ` to ${String(target)}` : ''
     const guard = rollback.guard
@@ -110,6 +118,17 @@ export function resultSummary(action: string, result: ActionResult | null | unde
       ? ` Response time: ${Math.round(result.latency_ms)} ms.`
       : ''
     return `${current}${target}${latency}`.trim() || null
+  }
+  if (action === 'get_shop_metrics') {
+    const requests = Number(result.latest_probe_requests ?? result.shopper_requests ?? 0)
+    const failures = Number(result.latest_probe_failures ?? result.shopper_failures ?? 0)
+    const rate = result.latest_probe_error_rate ?? result.shopper_error_rate
+    return requests > 0
+      ? `Observed ${failures} failed checkouts out of ${requests} (${formatRate(rate)}).`
+      : 'No shop checkout sample has been recorded yet.'
+  }
+  if (action === 'rollback_shop' && typeof result.release_sha === 'string') {
+    return `The local shop is running release ${result.release_sha.slice(0, 12)}.`
   }
   if (action === 'list_deploys' && Array.isArray(result.deploys)) {
     const latest = result.deploys[0]

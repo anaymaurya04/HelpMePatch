@@ -118,3 +118,32 @@ CREATE TABLE IF NOT EXISTS chaos_config (
   delay_ms           INT NOT NULL DEFAULT 0,
   PRIMARY KEY (session_id, action_name)
 );
+
+CREATE TABLE IF NOT EXISTS shop_request_events (
+  id              BIGSERIAL PRIMARY KEY,
+  session_id      VARCHAR(64) NOT NULL,
+  environment     VARCHAR(16) NOT NULL CHECK (environment IN ('prod','staging')),
+  sample_id       VARCHAR(64),
+  source          VARCHAR(16) NOT NULL CHECK (source IN ('shopper','probe','verification')),
+  module          VARCHAR(16) NOT NULL CHECK (module IN ('auth','order','payment','shop')),
+  method          VARCHAR(8) NOT NULL,
+  path            VARCHAR(128) NOT NULL,
+  status          INT NOT NULL CHECK (status BETWEEN 100 AND 599),
+  latency_ms      BIGINT NOT NULL CHECK (latency_ms >= 0),
+  release_sha     CHAR(40) NOT NULL,
+  occurred_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_shop_events_session
+  ON shop_request_events (session_id, environment, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS idx_shop_events_sample
+  ON shop_request_events (session_id, source, sample_id, path);
+
+CREATE TABLE IF NOT EXISTS shop_releases (
+  release_sha     CHAR(40) PRIMARY KEY,
+  healthy         BOOLEAN NOT NULL DEFAULT FALSE,
+  source          VARCHAR(32) NOT NULL,
+  verified_at     TIMESTAMPTZ,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_shop_releases_healthy
+  ON shop_releases (healthy, created_at DESC);

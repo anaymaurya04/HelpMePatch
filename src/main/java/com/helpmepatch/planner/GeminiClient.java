@@ -3,6 +3,8 @@ package com.helpmepatch.planner;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.helpmepatch.config.Sleeper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -13,6 +15,8 @@ import java.util.Map;
 
 @Component
 public class GeminiClient {
+    private static final Logger LOGGER = LoggerFactory.getLogger(GeminiClient.class);
+
     private final RestClient client;
     private final Sleeper sleeper;
     private final String model;
@@ -47,6 +51,7 @@ public class GeminiClient {
                     .body(body)
                     .retrieve()
                     .body(String.class);
+                LOGGER.debug("Gemini raw response: {}", raw);
                 return parse(raw);
             } catch (RestClientResponseException e) {
                 boolean retryable = e.getStatusCode().value() == 429
@@ -58,8 +63,16 @@ public class GeminiClient {
                 throw new GeminiException("Gemini returned " + e.getStatusCode().value(),
                     retryable);
             } catch (GeminiException e) {
+                if (e.retryable() && attempt == 0) {
+                    sleeper.sleep(500);
+                    continue;
+                }
                 throw e;
             } catch (Exception e) {
+                if (attempt == 0) {
+                    sleeper.sleep(500);
+                    continue;
+                }
                 throw new GeminiException(
                     "Gemini call failed (" + e.getClass().getSimpleName() + ")", true);
             }

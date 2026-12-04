@@ -1,5 +1,6 @@
 package com.helpmepatch.planner;
 
+import com.helpmepatch.action.ActionRegistry;
 import com.helpmepatch.sim.FleetService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,7 +65,7 @@ class PlannerServiceTest {
             .thenReturn(Optional.of("v1.0.4"));
         when(fleet.lastHealthyVersion("s1", "payment-service", "staging"))
             .thenReturn(Optional.of("v1.0.3"));
-        resolver = new PlanResolver(fleet);
+        resolver = new PlanResolver(fleet, mock(ActionRegistry.class));
         validator = mock(PlanValidator.class);
         fallback = mock(FallbackPlanner.class);
         cache = mock(PlanCache.class);
@@ -88,7 +89,7 @@ class PlannerServiceTest {
             "safe", false, null));
 
         service = new PlannerService(snapshots, gemini, new PlanParser(), resolver, validator,
-            fallback, cache, properties);
+            fallback, cache, properties, mock(ShopIntentPlanner.class));
     }
 
     @Test
@@ -103,16 +104,35 @@ class PlannerServiceTest {
     }
 
     @Test
-    void uses_unambiguous_fallback_when_gemini_reasks_for_given_destination() {
+    void gemini_clarification_is_returned_instead_of_silently_falling_back() {
         when(gemini.generate(anyString(), anyString(), any())).thenReturn(CLARIFICATION);
 
         PlanProposal proposal = service.propose(
             "promote payment v2.1.0 from staging to production, after checking prerequisites",
             "s1");
 
-        assertThat(proposal.source()).isEqualTo("FALLBACK");
-        assertThat(proposal.clarificationNeeded()).isFalse();
-        verify(fallback).plan(anyString(), any(), anyString());
+        assertThat(proposal.source()).isEqualTo("GEMINI");
+        assertThat(proposal.clarificationNeeded()).isTrue();
+        verify(fallback, never()).plan(anyString(), any(), anyString());
+    }
+
+    @Test
+    void fallback_proposals_are_not_cached() {
+        when(gemini.generate(anyString(), anyString(), any()))
+            .thenThrow(new GeminiException("timeout"));
+
+        assertThat(service.propose("status payment", "s1").source()).isEqualTo("FALLBACK");
+
+        verify(cache, never()).put(anyString(), anyString(), any());
+    }
+
+    @Test
+    void gemini_proposals_are_cached() {
+        when(gemini.generate(anyString(), anyString(), any())).thenReturn(VALID);
+
+        assertThat(service.propose("status payment", "s1").source()).isEqualTo("GEMINI");
+
+        verify(cache).put(anyString(), anyString(), any());
     }
 
     @Test

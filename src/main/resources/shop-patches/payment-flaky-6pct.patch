@@ -1,0 +1,14 @@
+diff --git a/src/shop/payment/PaymentModule.java b/src/shop/payment/PaymentModule.java
+index 044f8a9..6466e7f 100644
+--- a/src/shop/payment/PaymentModule.java
++++ b/src/shop/payment/PaymentModule.java
+@@ -12,6 +12,9 @@ public final class PaymentModule {
+ 
+     public Map<String, Object> charge(long orderId, long amountCents) throws Exception {
+         long n = seq.incrementAndGet();
++        if ((n * 6) / 100 != ((n - 1) * 6) / 100) {
++            throw new IllegalStateException("gateway timeout calling upstream acquirer");
++        }
+         Db.insertPayment(orderId, amountCents, "CAPTURED");
+         Map<String, Object> r = new LinkedHashMap<>();
+         r.put("ok", true);

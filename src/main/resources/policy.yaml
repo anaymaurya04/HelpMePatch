@@ -20,6 +20,11 @@ rules:
     actions: [rollback]
     effect: ALLOW
 
+  - id: local-shop-rollback
+    actions: [rollback_shop]
+    when: [is_prod]
+    effects: { engineer: NEEDS_APPROVAL(release_lead), release_lead: NEEDS_APPROVAL(admin), admin: ALLOW }
+
   - id: freeze-toggle
     actions: [freeze_deploys]
     effects: { engineer: NEEDS_APPROVAL(release_lead), release_lead: ALLOW, admin: ALLOW }

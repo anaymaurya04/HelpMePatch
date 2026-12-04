@@ -18,11 +18,12 @@ public class PlannerService {
     private final FallbackPlanner fallback;
     private final PlanCache cache;
     private final PlannerProperties properties;
+    private final ShopIntentPlanner shopIntentPlanner;
 
     public PlannerService(SnapshotBuilder snapshotBuilder, GeminiClient gemini,
                           PlanParser parser, PlanResolver resolver, PlanValidator validator,
                           FallbackPlanner fallback, PlanCache cache,
-                          PlannerProperties properties) {
+                          PlannerProperties properties, ShopIntentPlanner shopIntentPlanner) {
         this.snapshotBuilder = snapshotBuilder;
         this.gemini = gemini;
         this.parser = parser;
@@ -31,9 +32,14 @@ public class PlannerService {
         this.fallback = fallback;
         this.cache = cache;
         this.properties = properties;
+        this.shopIntentPlanner = shopIntentPlanner;
     }
 
     public PlanProposal propose(String intent, String sessionId) {
+        PlanProposal shopProposal = shopIntentPlanner.planIfApplicable(intent, sessionId);
+        if (shopProposal != null) {
+            return shopProposal;
+        }
         PlannerSnapshot snapshot = snapshotBuilder.build(sessionId);
         PlanProposal cached = cache.get(intent, snapshot.hash());
         if (cached != null) {
@@ -46,27 +52,29 @@ public class PlannerService {
         } else {
             proposal = safeFallback(intent, snapshot, sessionId);
         }
-        cache.put(intent, snapshot.hash(), proposal);
+        // Never cache a fallback: a transient Gemini failure would otherwise pin every
+        // retry of the same prompt to the built-in planner for the whole cache TTL.
+        if ("GEMINI".equals(proposal.source())) {
+            cache.put(intent, snapshot.hash(), proposal);
+        }
         return proposal;
     }
 
     private PlanProposal proposeWithGemini(String intent, String sessionId,
                                            PlannerSnapshot snapshot) {
+        String raw = null;
         try {
-            String raw = gemini.generate(PromptLibrary.systemPrompt(),
+            raw = gemini.generate(PromptLibrary.systemPrompt(),
                 PromptLibrary.userPrompt(intent, snapshot), PromptLibrary.responseSchema());
-            return proposalOrSafeFallback(parseAndValidate(raw, intent, sessionId, snapshot), intent,
-                sessionId, snapshot);
+            return proposal(parseAndValidate(raw, intent, sessionId, snapshot));
         } catch (PlanInvalidException first) {
             LOGGER.warn("Gemini plan failed validation ({} issues: {}); attempting one repair.",
                 first.errors().size(), validationIssueCodes(first.errors()));
             try {
-                String raw = gemini.generate(PromptLibrary.systemPrompt(),
-                    RepairPrompt.build(intent, snapshot, first.errors()),
+                String repaired = gemini.generate(PromptLibrary.systemPrompt(),
+                    RepairPrompt.build(intent, snapshot, first.errors(), raw),
                     PromptLibrary.responseSchema());
-                return proposalOrSafeFallback(
-                    parseAndValidate(raw, intent, sessionId, snapshot), intent,
-                    sessionId, snapshot);
+                return proposal(parseAndValidate(repaired, intent, sessionId, snapshot));
             } catch (RuntimeException second) {
                 LOGGER.warn("Gemini repair failed ({}); using built-in planner.",
                     failureSummary(second));
@@ -77,19 +85,6 @@ public class PlannerService {
                 failureSummary(unavailable));
             return safeFallback(intent, snapshot, sessionId);
         }
-    }
-
-    private PlanProposal proposalOrSafeFallback(Plan plan, String intent, String sessionId,
-                                                PlannerSnapshot snapshot) {
-        if (plan.clarificationNeeded()) {
-            PlanProposal fallbackProposal = safeFallback(intent, snapshot, sessionId);
-            if (!fallbackProposal.clarificationNeeded()) {
-                LOGGER.warn("Gemini requested clarification although a safe plan was available; "
-                    + "using the built-in planner.");
-                return fallbackProposal;
-            }
-        }
-        return proposal(plan);
     }
 
     private static String failureSummary(RuntimeException failure) {
@@ -149,7 +144,7 @@ public class PlannerService {
     private Plan parseAndValidate(String raw, String intent, String sessionId,
                                   PlannerSnapshot snapshot) {
         Plan parsed = parser.parse(raw);
-        if (parsed.clarificationNeeded() || parsed.steps() == null || parsed.steps().isEmpty()) {
+        if (parsed.steps() == null || parsed.steps().isEmpty()) {
             return validator.validate(parsed, sessionId);
         }
         IntentNormalizer.NormalizedIntent normalized = IntentNormalizer.normalize(intent, snapshot);

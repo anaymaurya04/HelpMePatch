@@ -15,9 +15,10 @@ class ActionRegistryIT extends PostgresIT {
     @Autowired ActionRegistry registry;
 
     @Test
-    void registers_nine_tier_one_actions() {
+    void registers_every_shipped_action() {
         assertThat(registry.enabledNames()).containsExactlyInAnyOrder(
             "get_status", "get_metrics", "list_deploys", "correlate_changes",
+            "get_shop_metrics", "rollback_shop",
             "deploy", "rollback", "scale", "post_status_update", "page_oncall");
     }
 

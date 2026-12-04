@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import './App.css'
 import { api } from './api'
 import { FleetPanel } from './FleetPanel'
+import { LiveShop } from './LiveShop'
 import type { FleetItem } from './fleetTypes'
+import type { ShopMetrics } from './shopTypes'
 import {
   actionLabel,
   changeValue,
@@ -32,6 +34,8 @@ type Plan = {
     predicted_error_rate?: number | null
     guard_result?: boolean | null
     error: string | null
+    before?: Record<string, unknown>
+    after?: Record<string, unknown>
   }>
   plan: { steps: Array<{
     action: string
@@ -57,10 +61,12 @@ type Run = {
 function App() {
   const [token, setToken] = useState('')
   const [role, setRole] = useState('engineer')
+  const [page, setPage] = useState(window.location.pathname === '/shop' ? 'shop' : 'console')
   const [fleet, setFleet] = useState<FleetItem[]>([])
+  const [shopMetrics, setShopMetrics] = useState<ShopMetrics | null>(null)
   const [fleetLoaded, setFleetLoaded] = useState(false)
   const [prompt, setPrompt] = useState(
-    'payment-service is throwing errors in prod, roll back to the last healthy version if the error rate is above 2%',
+    'Payment checkout failures are observed in the local shop. Investigate and roll back to the last verified healthy release.',
   )
   const [plan, setPlan] = useState<Plan | null>(null)
   const [run, setRun] = useState<Run | null>(null)
@@ -96,9 +102,13 @@ function App() {
     if (!token) return
     const load = async () => {
       try {
-        const body = await api('/api/fleet', token)
-        setFleet(body.items)
+        const [fleetBody, shopState] = await Promise.all([
+          api('/api/fleet', token),
+          api('/api/shop/state', token),
+        ])
+        setFleet(fleetBody.items)
         setFleetLoaded(true)
+        setShopMetrics(shopState.metrics)
       } catch (e) {
         setError((e as Error).message)
       }
@@ -120,6 +130,8 @@ function App() {
           const fleetState = await api('/api/fleet', token)
           setFleet(fleetState.items)
           setFleetLoaded(true)
+          const shopState = await api('/api/shop/state', token)
+          setShopMetrics(shopState.metrics)
         }
       } catch (e) {
         setError((e as Error).message)
@@ -189,6 +201,8 @@ function App() {
       const body = await api('/api/fleet', token)
       setFleet(body.items)
       setFleetLoaded(true)
+      const shopState = await api('/api/shop/state', token)
+      setShopMetrics(shopState.metrics)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -197,7 +211,13 @@ function App() {
   }
 
   const payment = fleet.find(item => item.service === 'payment-service' && item.env === 'prod')
-  const paymentNeedsAttention = payment != null && payment.error_rate >= 0.02
+  const liveShop = shopMetrics?.mode === 'LOCAL_LIVE'
+  const observedRate = shopMetrics?.latest_probe_error_rate
+    ?? shopMetrics?.shopper_error_rate
+  const paymentNeedsAttention = liveShop
+    ? (shopMetrics?.latest_probe_failures ?? 0) > 0
+      || (shopMetrics?.shopper_failures ?? 0) > 0
+    : payment != null && payment.error_rate >= 0.02
   const activePlanRun = plan?.run_id && run?.id === plan.run_id ? run : null
   const canApprove = plan?.status === 'AWAITING_APPROVAL'
     && (!activePlanRun || activePlanRun.status === 'AWAITING_APPROVAL')
@@ -224,8 +244,21 @@ function App() {
   const runOutcome = run?.status === 'SUCCEEDED'
     ? changedServiceStep && changedServiceResult
       ? `${String(changedServiceStep.params?.service ?? 'Service')} in ${String(changedServiceStep.params?.env ?? 'the simulation')}: ${changedServiceResult} Verification passed.${updatedMetric}`
-      : 'The read-only investigation completed without changing the simulated service.'
+      : run.steps.some(step => step.action === 'rollback_shop')
+        ? 'The managed local shop was reverted to a verified Git release and passed a fresh 100-check checkout verification.'
+        : 'The read-only investigation completed without changing service state.'
     : null
+
+  useEffect(() => {
+    const onPopState = () => setPage(window.location.pathname === '/shop' ? 'shop' : 'console')
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  const navigate = (nextPage: 'shop' | 'console') => {
+    window.history.pushState({}, '', nextPage === 'shop' ? '/shop' : '/')
+    setPage(nextPage)
+  }
 
   return (
     <main className="app">
@@ -235,45 +268,69 @@ function App() {
           <div><strong>HelpMePatch</strong><small>Incident response copilot</small></div>
         </div>
         <div className="session">
+          <button className="secondary" onClick={() => navigate(page === 'shop' ? 'console' : 'shop')}>
+            {page === 'shop' ? 'Operations console' : 'Open live shop'}
+          </button>
           <select value={role} onChange={e => void switchRole(e.target.value)} disabled={busy}>
             <option value="engineer">Engineer</option>
             <option value="release_lead">Release lead</option>
             <option value="admin">Admin</option>
           </select>
-          <button className="secondary" onClick={() => void reset()} disabled={busy}>Reset demo</button>
+          {page === 'console' && (
+            <button className="secondary" onClick={() => void reset()} disabled={busy}>
+              Reset simulation
+            </button>
+          )}
         </div>
       </header>
 
       {error && <div className="error">{error}</div>}
 
+      {page === 'shop' ? (
+        <LiveShop token={token} role={role} disabled={busy}
+          onMetricsUpdated={setShopMetrics} />
+      ) : (
+      <>
       <section className="incident-brief">
         <div className="incident-copy">
           <span className="eyebrow">A SAFE INCIDENT-RESPONSE DEMO</span>
           <h1>From a problem report to a reviewed fix.</h1>
           <p>
-            HelpMePatch reads the simulated service health, proposes a response, previews what
-            would change, and verifies the result. It never connects to a real service.
+            HelpMePatch reads observed local shop traffic, proposes a response, previews a
+            release change, and verifies recovery. The shop is local and mock-only.
           </p>
         </div>
         <div className="incident-facts">
           <div className="incident-facts-title">
             <strong>Demo incident: payment service</strong>
             <span className={paymentNeedsAttention ? 'health-pill unhealthy' : 'health-pill'}>
-              {payment ? (paymentNeedsAttention ? 'Needs attention' : 'Healthy now') : 'Loading'}
+              {liveShop
+                ? paymentNeedsAttention ? 'Needs attention' : observedRate == null ? 'No data yet' : 'Healthy now'
+                : payment ? paymentNeedsAttention ? 'Needs attention' : 'Healthy now' : 'Loading'}
             </span>
           </div>
-          {payment ? (
+          {payment || liveShop ? (
             <dl>
-              <div><dt>Production failure rate</dt><dd>{formatRate(payment.error_rate)}</dd></div>
-              <div><dt>Running release</dt><dd>{payment.current_version}</dd></div>
-              <div><dt>Last known healthy</dt><dd>{payment.last_healthy_version ?? 'Not recorded'}</dd></div>
+              <div><dt>Observed checkout failure rate</dt><dd>
+                {liveShop ? observedRate == null ? 'No data' : formatRate(observedRate)
+                  : formatRate(payment?.error_rate)}
+              </dd></div>
+              <div><dt>Running release</dt><dd>
+                {liveShop ? shortSha(shopMetrics?.release_sha) : payment?.current_version}
+              </dd></div>
+              <div><dt>Last known healthy</dt><dd>
+                {liveShop ? shortSha(shopMetrics?.last_healthy_sha)
+                  : payment?.last_healthy_version ?? 'Not recorded'}
+              </dd></div>
             </dl>
           ) : fleetLoaded ? (
             <p className="loading-note">The fleet is empty. An admin can add a service below.</p>
           ) : (
             <p className="loading-note">Loading the simulated fleet...</p>
           )}
-          <small>Failure rate means the share of requests that did not succeed.</small>
+          <small>{liveShop
+            ? 'Live rate uses proxy-recorded mock checkouts; an empty sample is shown as no data.'
+            : 'Other services use the simulator; failure rate is the share of requests that did not succeed.'}</small>
         </div>
       </section>
 
@@ -285,13 +342,14 @@ function App() {
           <button onClick={() => void createPlan()} disabled={!token || busy}>Build safe plan</button>
         </div>
         <small className="prompt-hint">
-          Try the example to see evidence checks, a 2% safety condition, and a rollback to the last
-          healthy release.
+          Run the fixed 100-check shop probe first. The plan then cites observed failures and asks
+          for release-lead approval before changing the local shop.
         </small>
       </section>
 
       <section className="grid">
         <FleetPanel fleet={fleet} role={role} token={token} disabled={busy}
+          shopMetrics={shopMetrics}
           onFleetUpdated={items => {
             setFleet(items)
             setFleetLoaded(true)
@@ -328,8 +386,11 @@ function App() {
                     <div className="step" key={`${step.action}-${index}`}>
                       <span>{index + 1}</span>
                       <div><b>{actionLabel(step.action, step.params)}</b>
-                        <small>{['get_status', 'get_metrics', 'list_deploys', 'correlate_changes']
-                          .includes(step.action) ? 'Read-only check' : 'Changes simulated service data'}</small>
+                        <small>{['get_status', 'get_metrics', 'list_deploys', 'correlate_changes',
+                          'get_shop_metrics'].includes(step.action) ? 'Read-only check'
+                          : step.action === 'rollback_shop'
+                            ? 'Changes the managed local shop release'
+                            : 'Changes simulated service data'}</small>
                       </div>
                     </div>
                   ))}
@@ -344,12 +405,20 @@ function App() {
                   {plan.dry_run.map(step => {
                     const changes = step.changes ?? []
                     if (!changes.length && !step.error && step.predicted_error_rate == null
-                      && step.guard_result == null) return null
+                      && step.guard_result == null && !step.before?.target_sha) return null
                     return (
                       <div className="preview-step" key={step.step_index}>
                         <b>{actionLabel(step.action)}</b>
                         {step.error && (
                           <small className="preview-error">{previewErrorLabel(step.error)}</small>
+                        )}
+                        {typeof step.before?.current_sha === 'string'
+                          && typeof step.before?.target_sha === 'string' && (
+                          <small>
+                            Live Git preview: {String(step.before.current_sha).slice(0, 12)}
+                            {' → '}{String(step.before.target_sha).slice(0, 12)}.
+                            The preview does not restart or modify the shop.
+                          </small>
                         )}
                         {changes.map(change => (
                           <div className="change" key={change.field}>
@@ -372,10 +441,10 @@ function App() {
               )}
               <div className="actions">
                 {canApprove && (
-                  <button onClick={() => void approve()} disabled={busy}>Approve & run simulation</button>
+                  <button onClick={() => void approve()} disabled={busy}>Approve & run plan</button>
                 )}
                 {canExecute && (
-                  <button onClick={() => void execute()} disabled={busy}>Run simulation</button>
+                  <button onClick={() => void execute()} disabled={busy}>Run plan</button>
                 )}
               </div>
             </>
@@ -403,19 +472,27 @@ function App() {
                 ))}
               </div>
               {runOutcome && <div className="outcome success">
-                <strong>Simulation complete</strong><span>{runOutcome}</span>
+                <strong>Run complete</strong><span>{runOutcome}</span>
               </div>}
               {run.status === 'FAILED' && <div className="outcome failure">
                 <strong>Simulation did not complete</strong>
                 <span>Review the failed step above; the system may have reversed a partial change.</span>
               </div>}
-              <small className="simulation-reminder">All results shown here belong to the local simulation.</small>
+              <small className="simulation-reminder">
+                Local shop operations run against the managed mock app; other demo services remain simulated.
+              </small>
             </>
           )}
         </div>
       </section>
+      </>
+      )}
     </main>
   )
+}
+
+function shortSha(value: string | null | undefined) {
+  return value ? value.slice(0, 12) : 'not recorded'
 }
 
 export default App

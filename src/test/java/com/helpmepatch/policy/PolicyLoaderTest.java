@@ -19,7 +19,8 @@ class PolicyLoaderTest {
     PolicyLoaderTest() {
         when(actions.enabledNames()).thenReturn(Set.of(
             "get_status", "get_metrics", "list_deploys", "correlate_changes",
-            "deploy", "rollback", "scale", "post_status_update", "page_oncall"));
+            "deploy", "rollback", "rollback_shop", "get_shop_metrics",
+            "scale", "post_status_update", "page_oncall"));
     }
 
     private PolicyConfig parse(String yaml) {
@@ -27,9 +28,9 @@ class PolicyLoaderTest {
     }
 
     @Test
-    void loads_ten_rules_in_order() {
+    void loads_eleven_rules_in_order() {
         assertThat(loader.load().rules()).extracting(PolicyRule::id).containsExactly(
-            "allow-reads", "freeze-block", "rollback", "freeze-toggle", "prod-deploy",
+            "allow-reads", "freeze-block", "rollback", "local-shop-rollback", "freeze-toggle", "prod-deploy",
             "non-prod-deploy", "scale-over-limit", "scale", "page-oncall", "status-update");
     }
 

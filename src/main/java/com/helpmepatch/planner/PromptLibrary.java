@@ -29,6 +29,15 @@ public final class PromptLibrary {
             13. Maximum 6 steps. Prefer the smallest plan that satisfies the intent.
             14. Keep the explanation to one or two short sentences in plain language. Explain what will be checked or changed and any important condition; do not claim a cause unless the snapshot supports it.
             15. Never include secrets, shell commands, SQL, or code. Output JSON only.
+            16. Params allow-list: use only the keys listed for the action. Omit every other key.
+                get_status/get_metrics/list_deploys/correlate_changes: service, env.
+                deploy: service, env, targetVersion. rollback: service, env, targetVersion.
+                scale: service, env, replicas. post_status_update: message, severity (service optional).
+                page_oncall: service, message. Never put targetVersion on scale or replicas on deploy.
+            17. If steps is non-empty, clarification_needed must be false. Only set clarification_needed
+                to true when steps is empty.
+            Example for "scale checkout-service to 5 replicas in prod":
+            {"explanation":"Scale checkout-service to 5 replicas in prod.","steps":[{"action":"scale","params":{"service":"checkout-service","env":"prod","replicas":5},"guard":null}],"clarification_needed":false,"clarification_question":null}
             """;
     }
 

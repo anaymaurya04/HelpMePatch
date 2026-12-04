@@ -17,7 +17,7 @@ class DatabaseInitializerIT extends PostgresIT {
         assertThat(jdbc.queryForObject("select count(*) from releases", Integer.class)).isEqualTo(11);
         assertThat(jdbc.queryForObject(
             "select count(*) from information_schema.tables where table_schema='public'", Integer.class))
-            .isEqualTo(9);
+            .isEqualTo(11);
     }
 
     @Test

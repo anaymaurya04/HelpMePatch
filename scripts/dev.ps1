@@ -10,7 +10,8 @@ Set-Location $repoRoot
 $dotenvPath = Join-Path $repoRoot '.env'
 $supportedEnv = @(
   'DB_URL', 'DB_USER', 'DB_PASSWORD', 'JWT_SECRET',
-  'GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_ENABLED', 'PORT'
+  'GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_ENABLED', 'PORT',
+  'SHOP_LIVE_ENABLED', 'SHOP_PORT'
 )
 if (Test-Path -LiteralPath $dotenvPath) {
   $lineNumber = 0
@@ -33,6 +34,10 @@ if (Test-Path -LiteralPath $dotenvPath) {
     [Environment]::SetEnvironmentVariable($name, $value, 'Process')
   }
   Write-Host "Loaded local .env settings (secret values are not displayed)."
+}
+
+if ([string]::IsNullOrWhiteSpace($env:SHOP_LIVE_ENABLED)) {
+  $env:SHOP_LIVE_ENABLED = 'true'
 }
 
 docker compose up -d db

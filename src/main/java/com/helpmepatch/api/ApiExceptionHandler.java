@@ -6,6 +6,7 @@ import com.helpmepatch.engine.IllegalStateTransitionException;
 import com.helpmepatch.engine.UndoForbiddenException;
 import com.helpmepatch.engine.UndoNotPossibleException;
 import com.helpmepatch.planner.PlanInvalidException;
+import com.helpmepatch.shop.ShopRuntimeException;
 import com.helpmepatch.web.NotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,6 +45,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(PlanInvalidException.class)
     ResponseEntity<ApiError> planInvalid(PlanInvalidException e) {
         return body(HttpStatus.UNPROCESSABLE_ENTITY, "PLAN_INVALID", e.getMessage(), null);
+    }
+
+    @ExceptionHandler(ShopRuntimeException.class)
+    ResponseEntity<ApiError> shopRuntime(ShopRuntimeException e) {
+        return body(HttpStatus.SERVICE_UNAVAILABLE, "SHOP_RUNTIME",
+            e.getMessage(), null);
     }
 
     @ExceptionHandler(UndoForbiddenException.class)

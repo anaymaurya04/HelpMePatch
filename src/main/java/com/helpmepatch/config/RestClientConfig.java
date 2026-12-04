@@ -13,7 +13,7 @@ import java.time.Duration;
 class RestClientConfig {
     @Bean
     RestClient.Builder restClientBuilder(
-        @Value("${helpmepatch.gemini.timeout-ms:8000}") long timeoutMs) {
+        @Value("${helpmepatch.gemini.timeout-ms:30000}") long timeoutMs) {
         HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(3))
             .build();

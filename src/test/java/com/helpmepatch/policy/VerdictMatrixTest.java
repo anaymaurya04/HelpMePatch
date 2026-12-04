@@ -28,7 +28,8 @@ class VerdictMatrixTest {
     static {
         when(ACTIONS.enabledNames()).thenReturn(Set.of(
             "get_status", "get_metrics", "list_deploys", "correlate_changes",
-            "deploy", "rollback", "scale", "post_status_update", "page_oncall"));
+            "get_shop_metrics", "rollback_shop", "deploy", "rollback", "scale",
+            "post_status_update", "page_oncall"));
     }
 
     private final PolicyEngine policy = new PolicyEngine(
